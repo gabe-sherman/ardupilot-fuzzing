@@ -17,6 +17,10 @@
 #   LAF            1 = AFL++ laf-intel transforms, better at magic bytes/strcmp
 #                      but slower to build and run                 (default 0)
 #   JOBS           parallel compile jobs           (default nproc)
+#   HARNESS_SRC    harness dir to build            (default harness/fuzz_handle_message)
+#   OUT_BIN        where to install the binary     (default $AP_FUZZ_ROOT/out/fuzz_handle_message)
+#   COVERAGE       1 = plain clang with LLVM source coverage instead of AFL++
+#                      (use a separate ARDUPILOT_DIR; ASan is not applied)
 #
 set -euo pipefail
 
@@ -27,12 +31,14 @@ set -euo pipefail
 : "${USE_ASAN:=1}"
 : "${LAF:=0}"
 : "${JOBS:=$(nproc)}"
+: "${COVERAGE:=0}"
 
 SCRIPT_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 VENV="$AP_FUZZ_ROOT/venv"
 AP_REPO="https://github.com/ArduPilot/ardupilot.git"
 HARNESS_NAME="fuzz_handle_message"
-HARNESS_SRC="$SCRIPT_DIR/harness/$HARNESS_NAME"
+: "${HARNESS_SRC:=$SCRIPT_DIR/harness/$HARNESS_NAME}"
+: "${OUT_BIN:=$AP_FUZZ_ROOT/out/$HARNESS_NAME}"
 HARNESS_DIR="libraries/GCS_MAVLink/examples/$HARNESS_NAME"
 # program_groups=['tool','fuzz'] in the harness's wscript -> program_dir
 # defaults to the first group, 'tool' (see Tools/ardupilotwaf/ardupilotwaf.py
@@ -142,16 +148,21 @@ CACHE="build/c4che/sitl_cache.py"
 STAMP="build/.fuzz_config"
 # afl-cc reads ASAN/LAF from the environment, so waf can't see them change:
 # any config change gets a clean build, otherwise waf rebuilds only what changed.
-CONFIG="$(git rev-parse HEAD) AFLPP_DIR=$AFLPP_DIR ASAN=$USE_ASAN LAF=$LAF"
+CONFIG="$(git rev-parse HEAD) AFLPP_DIR=$AFLPP_DIR ASAN=$USE_ASAN LAF=$LAF COVERAGE=$COVERAGE"
 if [[ -f "$CACHE" && "$(cat "$STAMP" 2>/dev/null)" == "$CONFIG" ]]; then
     log "Reusing waf configuration ($CONFIG)"
 else
     rm -rf build
     log "Configuring waf (board=sitl) with the real compiler"
-    CC="$CONF_CC" CXX="$CONF_CXX" "$VENV/bin/python" ./waf configure --board sitl --debug
+    COV_FLAGS=()
+    [[ "$COVERAGE" == "1" ]] && COV_FLAGS=(CFLAGS="-fprofile-instr-generate -fcoverage-mapping"
+        CXXFLAGS="-fprofile-instr-generate -fcoverage-mapping" LINKFLAGS="-fprofile-instr-generate")
+    env "${COV_FLAGS[@]}" CC="$CONF_CC" CXX="$CONF_CXX" "$VENV/bin/python" ./waf configure --board sitl --debug
 
     [[ -f "$CACHE" ]] || die "waf cache not found at $CACHE after configure"
-
+    if [[ "$COVERAGE" == "1" ]]; then
+        grep -q -- '-fcoverage-mapping' "$CACHE" || die "waf dropped the coverage flags"
+    else
     log "Swapping in AFL++ compiler wrappers for the build step"
     python3 - "$CACHE" <<'PYEOF'
 import os, re, sys
@@ -172,6 +183,7 @@ for pat, repl in subs.items():
         sys.exit(f"expected exactly one match for {pat!r}, got {n}")
 open(path, "w").write(text)
 PYEOF
+    fi
     grep -nE "^(CC|CXX|LINK_CC|LINK_CXX) =" "$CACHE" | sed 's/^/  /'
     echo "$CONFIG" > "$STAMP"
 fi
@@ -193,17 +205,17 @@ log "Building $HARNESS_TARGET (ASAN=$USE_ASAN, LAF=$LAF, -j$JOBS)"
 # ------------------------------------------------------------------- 6. install
 BIN_SRC=$(find build/sitl -type f -name "$HARNESS_NAME" -perm -u+x 2>/dev/null | head -1)
 [[ -n "$BIN_SRC" && -x "$BIN_SRC" ]] || die "built binary not found under build/sitl (expected name: $HARNESS_NAME)"
-mkdir -p "$AP_FUZZ_ROOT/out"
-cp "$BIN_SRC" "$AP_FUZZ_ROOT/out/fuzz_handle_message"
+mkdir -p "$(dirname "$OUT_BIN")"
+cp "$BIN_SRC" "$OUT_BIN"
 # The harness loads <binary>.parm as SITL --defaults.
-cp "$HARNESS_SRC/fuzz_overrides.parm" "$AP_FUZZ_ROOT/out/fuzz_handle_message.parm"
+cp "$HARNESS_SRC/fuzz_overrides.parm" "$OUT_BIN.parm"
 
 cat <<EOF
 
 $(printf '\033[1;32m')Harness built.$(printf '\033[0m')
 
   checkout : $ARDUPILOT_DIR
-  binary   : $AP_FUZZ_ROOT/out/fuzz_handle_message
+  binary   : $OUT_BIN
 
 Next:
   ./fuzz/run_fuzz.sh fuzz_handle_message

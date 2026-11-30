@@ -11,6 +11,8 @@
 #   CORES          parallel fuzzers      (default 1)
 #   TIMEOUT        per-exec timeout, ms  (default 1000; a 64-message input
 #                  runs ~250 vehicle main-loop iterations)
+#   BIN, FINDINGS, WORK   binary, afl-fuzz -o dir, SITL working dir
+#   INSTANCE       SITL --instance for a single-core run (default 0)
 #
 set -euo pipefail
 
@@ -26,10 +28,10 @@ HARNESS_NAME="${1:-fuzz_handle_message}"
 shift || true
 [[ "${1:-}" == "--" ]] && shift || true
 
-BIN="$AP_FUZZ_ROOT/out/$HARNESS_NAME"
+: "${BIN:=$AP_FUZZ_ROOT/out/$HARNESS_NAME}"
 CORPUS="$HERE/corpus/$HARNESS_NAME"
 DICT="$HERE/dict/$HARNESS_NAME.dict"
-FINDINGS="$AP_FUZZ_ROOT/findings/$HARNESS_NAME"
+: "${FINDINGS:=$AP_FUZZ_ROOT/findings/$HARNESS_NAME}"
 
 die() { printf '\033[1;31mERROR: %s\033[0m\n' "$*" >&2; exit 1; }
 
@@ -52,7 +54,7 @@ fi
 mkdir -p "$FINDINGS"
 # SITL writes eeprom.bin (wiped at each fuzzer start) into its working
 # directory, and --instance spaces its UDP ports, so each fuzzer gets both.
-WORK="$AP_FUZZ_ROOT/work/$HARNESS_NAME"
+: "${WORK:=$AP_FUZZ_ROOT/work/$HARNESS_NAME}"
 
 # ASan must abort (not exit 1) or AFL++ cannot see the crash. Leak detection is
 # off because the harness _exit()s without tearing down the vehicle.
@@ -64,6 +66,9 @@ export AFL_CMPLOG_ONLY_NEW=1
 # The harness boots Copter and simulates 60s of warm-up before the fork
 # server comes up (~15s wall time, more on a loaded machine).
 export AFL_FORKSRV_INIT_TMOUT=120000
+# clang-14 ASan segfaults at startup now and then on kernels with high mmap
+# ASLR entropy (vm.mmap_rnd_bits > 28). No ASLR (inherited by the target) avoids it.
+NOASLR=(setarch -R)
 
 AFL_ARGS=( -i "$CORPUS" -o "$FINDINGS" -t "$TIMEOUT" )
 # ASan maps a huge shadow region, so the usual RSS cap must come off.
@@ -73,7 +78,7 @@ AFL_ARGS+=( -m none )
 if [[ "$CORES" -le 1 ]]; then
     printf '\033[1;34m==> afl-fuzz %s (single core)\033[0m\n' "$HARNESS_NAME"
     mkdir -p "$WORK/0" && cd "$WORK/0"
-    AP_FUZZ_INSTANCE=0 exec afl-fuzz "${AFL_ARGS[@]}" "$@" -- "$BIN"
+    AP_FUZZ_INSTANCE=${INSTANCE:-0} exec "${NOASLR[@]}" afl-fuzz "${AFL_ARGS[@]}" "$@" -- "$BIN"
 fi
 
 # Parallel: one primary (-M) doing deterministic stages, rest secondary (-S).
@@ -81,7 +86,7 @@ printf '\033[1;34m==> afl-fuzz %s on %s cores\033[0m\n' "$HARNESS_NAME" "$CORES"
 for ((i = 0; i < CORES; i++)); do
     if [[ $i -eq 0 ]]; then ROLE=( -M "primary" ); else ROLE=( -S "sec$i" ); fi
     mkdir -p "$WORK/$i"
-    (cd "$WORK/$i" && AP_FUZZ_INSTANCE=$i setsid afl-fuzz "${AFL_ARGS[@]}" "${ROLE[@]}" "$@" -- "$BIN" \
+    (cd "$WORK/$i" && AP_FUZZ_INSTANCE=$i setsid "${NOASLR[@]}" afl-fuzz "${AFL_ARGS[@]}" "${ROLE[@]}" "$@" -- "$BIN" \
         >"$FINDINGS/fuzzer$i.log" 2>&1) &
     sleep 1
 done
