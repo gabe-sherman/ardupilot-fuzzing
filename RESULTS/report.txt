@@ -1,0 +1,31 @@
+config                 trial     exec/s  stab% new edges  branch% crashes clusters bugs CVE
+-------------------------------------------------------------------------------------------
+stdin                  trial1      40.8   94.0      4047    16.37      43        6    0   0
+stdin                  trial2      51.8   97.1      4206    16.60      31        8    0   0
+                       all         46.3   95.6      4126    16.49      74       10    0   0
+
+shmem                  trial1      40.1   88.0      3821    16.43      32        6    0   0
+shmem                  trial2      53.9   96.7      4420    16.61      48        6    0   0
+                       all         47.0   92.4      4120    16.52      80        6    0   0
+
+persistent             trial1      36.9   20.5      5018    16.00      93        4    0   0
+persistent             trial2      95.1   23.3      6527    17.47     119       10    0   0
+                       all         66.0   21.9      5772    16.74     212       10    0   0
+
+shmem_mut_v1           trial1      54.6   94.4      3757    16.64      18        4    0   0
+shmem_mut_v1           trial2      68.7   94.3      4927    17.40      36        4    0   0
+                       all         61.7   94.4      4342    17.02      54        4    0   0
+
+shmem_mut_v2           trial1      48.4   94.7      3584    16.46      26        6    0   0
+shmem_mut_v2           trial2      66.6   96.7      4182    16.88      40        8    0   0
+                       all         57.5   95.7      3883    16.67      66        8    0   0
+
+shmem_mut_v2_oracles   trial1      46.9   95.4      3668    16.58      20        4    0   0
+shmem_mut_v2_oracles   trial2      42.8   96.0      3620    16.30      14        4    0   0
+                       all         44.9   95.7      3644    16.44      34        4    0   0
+
+exec/s, stability, new edges and branch% are means over trials; crashes is the total;
+clusters and bugs are distinct across a config's trials. bugs excludes the known CVE (CVE column).
+
+CASR clusters (all trials): 24, unreviewed: 24 (cl1 cl2 cl3 cl4 cl5 cl6 cl7 cl8 cl9 cl10 cl11 cl12 cl13 cl14 cl15 cl16 cl17 cl18 cl19 cl20 cl21 cl22 cl23 cl24; fill in /root/apfuzz/experiment/bugs.tsv)
+Unique confirmed bugs, experiment-wide: 0  (known CVE seen: no)
