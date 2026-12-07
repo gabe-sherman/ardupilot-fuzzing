@@ -2,7 +2,7 @@
 #
 # Build every binary the experiment needs into $EXP_ROOT/bin, all from the
 # same ArduPilot commit and build settings:
-#   stdin       original harness (git revision b64c18e, reads stdin)
+#   stdin       fuzz/variants/fuzz_handle_message_stdin.cpp (original, reads stdin)
 #   shmem       fuzz/variants/fuzz_handle_message_shmem.cpp
 #   persistent  fuzz/variants/fuzz_handle_message_persistent.cpp
 #   oracles     fuzz/harness (shmem + vehicle-state checks)
@@ -30,8 +30,7 @@ build() {  # build <name> [env...]
 }
 
 mkdir -p "$STAGE"
-git -C "$REPO" show b64c18e:fuzz/harness/fuzz_handle_message/fuzz_handle_message.cpp > "$STAGE/stdin.cpp"
-stage stdin      "$STAGE/stdin.cpp"
+stage stdin      "$REPO/fuzz/variants/fuzz_handle_message_stdin.cpp"
 stage shmem      "$REPO/fuzz/variants/fuzz_handle_message_shmem.cpp"
 stage persistent "$REPO/fuzz/variants/fuzz_handle_message_persistent.cpp"
 stage oracles    "$REPO/fuzz/harness/fuzz_handle_message/fuzz_handle_message.cpp"

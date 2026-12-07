@@ -5,7 +5,7 @@ faster, which reach more code, and which find more failures.
 
 | Config | Binary | Mutator |
 |---|---|---|
-| `stdin` | original harness (git `b64c18e`), input on stdin | - |
+| `stdin` | `fuzz/variants/fuzz_handle_message_stdin.cpp` (original harness from git `b64c18e`, input on stdin) | - |
 | `shmem` | `fuzz/variants/fuzz_handle_message_shmem.cpp` | - |
 | `persistent` | `fuzz/variants/fuzz_handle_message_persistent.cpp` | - |
 | `shmem_mut_v1` | shmem | `fuzz/variants/mavlink_mutator_v1.c` |

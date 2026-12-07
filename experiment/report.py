@@ -177,14 +177,16 @@ def report(base):
         all_bugs |= bugs
         all_known |= known
         crashes = [t["crashes"] for t in ts if t["crashes"] is not None]
-        edges = mean([t["edges"] for t in ts])
-        print(f"{'':<22} {'all':<7} {fmt(mean([t['execs'] for t in ts]), '8.1f')} "
-              f"{fmt(mean([t['stability'] for t in ts]), '6.1f')} {fmt(edges, '9.0f')} "
-              f"{fmt(mean([pct(t['branches']) for t in ts]), '8.2f')} {sum(crashes):7d} "
+        print(f"{'':<22} {'mean':<7} {fmt(mean([t['execs'] for t in ts]), '8.1f')} "
+              f"{fmt(mean([t['stability'] for t in ts]), '6.1f')} {fmt(mean([t['edges'] for t in ts]), '9.1f')} "
+              f"{fmt(mean([pct(t['branches']) for t in ts]), '8.2f')} {fmt(mean(crashes), '7.1f')} "
+              f"{mean([len(t['clusters']) for t in ts]):8.1f} {mean([len(t['bugs']) for t in ts]):4.1f} "
+              f"{mean([len(t['known']) for t in ts]):3.1f}")
+        print(f"{'':<22} {'all':<7} {'':>8} {'':>6} {'':>9} {'':>8} {sum(crashes):7d} "
               f"{len(cls):8d} {len(bugs):4d} {len(known):3d}")
         print()
-    print("exec/s, stability, new edges and branch% are means over trials; crashes is the total;")
-    print("clusters and bugs are distinct across a config's trials. bugs excludes the known CVE (CVE column).")
+    print("mean: average over a config's trials. all: total crashes, and clusters/bugs distinct across its trials.")
+    print("bugs excludes the known CVE (CVE column).")
     print(f"\nCASR clusters (all trials): {len(clusters)}, unreviewed: {len(unreviewed)}"
           + (f" ({' '.join(unreviewed)}; fill in {base / 'bugs.tsv'})" if unreviewed else ""))
     print(f"Unique confirmed bugs, experiment-wide: {len(all_bugs)}"
