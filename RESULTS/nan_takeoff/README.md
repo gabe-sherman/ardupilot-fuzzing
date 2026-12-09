@@ -29,6 +29,38 @@ if (!isfinite(packet.z)) {
 }
 ```
 
+## Existing upstream discussion
+
+Checked 2026-12-09. A fix has been **proposed but not merged** upstream, in
+[PR #34259](https://github.com/ArduPilot/ardupilot/pull/34259) ("Copter: add ability to takeoff
+relative to current altitude", peterbarker; open, last updated 2026-11-22). Master is still
+unpatched.
+
+- **The fix commit**,
+  [d40c7e303f](https://github.com/ArduPilot/ardupilot/commit/d40c7e303fdb2c5d5af228437ba1f8e93cc5980f),
+  adds `if (!isfinite(takeoff_alt_m)) return false;` at the top of `Mode::do_user_takeoff_U_m()`.
+  The last paragraph of its message reads: "A non-finite altitude is rejected before any comparison;
+  a NaN or infinite altitude from a MAVLink peer previously tripped SITL's floating point exception
+  trap and aborted it."
+- **The PR description** calls it pre-existing on master ("A non-finite MAVLink takeoff altitude is
+  now rejected up front. On master a NaN or infinite takeoff altitude trips SITL's floating point
+  exception trap"). It also lists autotests that send NaN, +inf and -inf and expect
+  `MAV_RESULT_FAILED`. It leaves AP_DDS takeoff requests, which skip the check, for a follow-up.
+
+What the thread does not cover:
+
+- **The thread only describes it as a SITL crash.** It never discusses what a flight controller does
+  with a NaN altitude (no float traps). Our Evidence section shows that: the takeoff is ACCEPTED, and in GUIDED
+  on x86 the copter climbs with no end point.
+- **The fix is incidental.** It came out of the review of the takeoff-frame rewrite: the new frame's
+  sign flip turns a `-inf` offset into a `+inf` climb. It is bundled with a behaviour change still
+  awaiting maintainer sign-off, so it may not land soon. A small standalone PR with just the
+  `isfinite` check would be easy to merge.
+- **No human maintainer has commented on the NaN case.** The rest of the discussion is in the
+  AP-Review bot's comments, all now marked deprecated. The current review
+  ([comment 7071721525](https://github.com/ArduPilot/ardupilot/pull/34259#issuecomment-7071721525))
+  mentions it only as "DDS takeoff bypasses the isfinite() guard (still open)".
+
 ## Evidence
 
 `nan_takeoff.mp4` is a replay of three recorded flights in a release SITL build (x86, no `--debug`,
